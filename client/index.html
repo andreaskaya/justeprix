@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b3d2e">
+  <meta name="description" content="JustePrix — prix des aliments, produits et services en RDC. Kinshasa par défaut. Aucun prix inventé.">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>JustePrix — les vrais prix en RDC</title>
+</head>
+<body>
+<header>
+  <h1>🛒 <span id="brand">JustePrix</span></h1>
+  <button id="langBtn" onclick="toggleLang()">LN</button>
+</header>
+
+<nav class="tabs">
+  <button data-tab="search" class="active" onclick="showTab('search')">🔍 Prix</button>
+  <button data-tab="list" onclick="showTab('list')">📝 Liste</button>
+  <button data-tab="history" onclick="showTab('history')">🕓 Historique</button>
+  <button data-tab="contribute" onclick="showTab('contribute')">✋ Contribuer</button>
+  <button data-tab="shops" onclick="showTab('shops')">🏪 Boutiques</button>
+  <button data-tab="merchant" onclick="showTab('merchant')">👤 Commerçant</button>
+  <button data-tab="settings" onclick="showTab('settings')">⚙️</button>
+</nav>
+
+<main>
+
+  <!-- RECHERCHE -->
+  <section id="tab-search">
+    <div class="card">
+      <h2 id="t_search">Rechercher un prix</h2>
+      <label for="q">Article (ex. riz, farine de maïs, huile)</label>
+      <input id="q" list="suggestions" placeholder="riz">
+      <datalist id="suggestions">
+        <option value="riz"><option value="farine de maïs"><option value="huile végétale">
+        <option value="makala"><option value="ciment"><option value="sucre">
+        <option value="haricot"><option value="pétrole"><option value="pain">
+      </datalist>
+      <label for="qty">Quantité</label>
+      <input id="qty" type="number" min="1" step="1" value="1" inputmode="numeric">
+      <label for="unit">Unité</label>
+      <select id="unit">
+        <option value="kg">kg</option><option value="g">g</option>
+        <option value="L">litre</option><option value="ml">ml</option>
+        <option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option>
+        <option value="sac">sac (poids inconnu)</option>
+        <option value="gobelet">gobelet</option><option value="sakombi">sakombi</option>
+        <option value="tas">tas</option><option value="unite">pièce</option><option value="service">service</option>
+      </select>
+      <label for="place">Lieu</label>
+      <input id="place" value="Kinshasa">
+      <button class="btn" id="searchBtn" onclick="doSearch()">Rechercher</button>
+      <p class="muted" id="quotaInfo"></p>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <!-- LISTE DE COURSES -->
+  <section id="tab-list" hidden>
+    <div class="card">
+      <h2 id="t_list">Liste de courses</h2>
+      <div id="listItems"></div>
+      <div class="total" id="listTotal"></div>
+      <button class="btn gold" onclick="clearList()">Vider la liste</button>
+    </div>
+  </section>
+
+  <!-- HISTORIQUE -->
+  <section id="tab-history" hidden>
+    <div class="card">
+      <h2 id="t_hist">Historique des prix</h2>
+      <div id="histItems"></div>
+    </div>
+  </section>
+
+  <!-- CONTRIBUTION -->
+  <section id="tab-contribute" hidden>
+    <div class="card">
+      <h2>Proposer un prix</h2>
+      <p class="muted">Votre prix sera affiché avec le badge « Contribution utilisateur ». Il n'est jamais mélangé avec les sources officielles.</p>
+      <label for="c_article">Article</label><input id="c_article" placeholder="riz">
+      <label for="c_unit">Unité</label>
+      <select id="c_unit"><option value="kg">kg</option><option value="L">litre</option><option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option><option value="sac">sac</option><option value="gobelet">gobelet</option><option value="sakombi">sakombi</option><option value="tas">tas</option><option value="unite">pièce</option></select>
+      <label for="c_place">Lieu</label><input id="c_place" value="Kinshasa">
+      <label for="c_price">Prix en CDF</label><input id="c_price" type="number" min="1" inputmode="numeric" placeholder="25000">
+      <label for="c_name">Votre nom (facultatif)</label><input id="c_name" placeholder="anonyme">
+      <button class="btn" onclick="doContribute()">Envoyer</button>
+      <div id="c_msg"></div>
+    </div>
+  </section>
+
+  <!-- BOUTIQUES -->
+  <section id="tab-shops" hidden>
+    <div class="card">
+      <h2>Boutiques</h2>
+      <div id="shopsList"></div>
+    </div>
+  </section>
+
+  <!-- COMMERÇANT -->
+  <section id="tab-merchant" hidden>
+    <div id="merchantLogged" hidden>
+      <div class="card">
+        <h2 id="shopTitle">Ma boutique</h2>
+        <p class="muted" id="planInfo"></p>
+        <button class="btn small" onclick="showMerchantBox('products')">Mes produits</button>
+        <button class="btn small" onclick="showMerchantBox('orders')">Mes commandes</button>
+        <button class="btn small" onclick="showMerchantBox('sub')">Abonnement</button>
+        <div id="merchantBox" style="margin-top:.8rem"></div>
+      </div>
+      <div class="card">
+        <button class="btn small" onclick="logout()">Déconnexion</button>
+      </div>
+    </div>
+    <div id="merchantLogin">
+      <div class="card">
+        <h2>Connexion commerçant</h2>
+        <label for="l_tel">Téléphone</label><input id="l_tel" inputmode="tel">
+        <label for="l_pass">Mot de passe</label><input id="l_pass" type="password">
+        <button class="btn" onclick="doLogin()">Se connecter</button>
+      </div>
+      <div class="card">
+        <h2>Inscription commerçant</h2>
+        <p class="muted">Pour vendre, il faut un abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois). L'inscription est gratuite.</p>
+        <label for="r_nom">Nom</label><input id="r_nom">
+        <label for="r_postnom">Postnom</label><input id="r_postnom">
+        <label for="r_prenom">Prénom</label><input id="r_prenom">
+        <label for="r_tel">Téléphone</label><input id="r_tel" inputmode="tel">
+        <label for="r_shop">Nom de la boutique (facultatif)</label><input id="r_shop">
+        <label for="r_type">Type de boutique</label>
+        <select id="r_type"><option>alimentation</option><option>hygiène et beauté</option><option>électronique</option><option>construction</option><option>énergie</option><option>transport</option><option>logement</option><option>santé</option><option>autres</option></select>
+        <label for="r_addr">Adresse</label><input id="r_addr">
+        <label for="r_pass">Mot de passe (6+ caractères)</label><input id="r_pass" type="password">
+        <button class="btn" onclick="doRegister()">Créer mon compte</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="tab-settings" hidden>
+    <div class="card">
+      <h2>Réglages</h2>
+      <label for="langSel">Langue</label>
+      <select id="langSel" onchange="setLang(this.value)"><option value="fr">Français</option><option value="ln">Lingala</option></select>
+      <label for="defPlace">Lieu par défaut</label>
+      <input id="defPlace" onchange="localStorage.setItem('place', this.value)">
+      <label>Effacer les données locales (historique, liste)</label>
+      <button class="btn" onclick="localStorage.clear(); location.reload()">Effacer</button>
+    </div>
+    <div class="card">
+      <h2>Abonnements commerçants</h2>
+      <div id="plansBox"></div>
+      <p class="muted">Taxe plateforme : après 15 USD de ventes cumulées par vendeur, 2 % par vente, plafonnés à 2 USD.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>JustePrix n'invente jamais de prix. « Prix trouvé » ≠ « Estimation ». Sources datées et cliquables.</footer>
+
+<script src="/i18n.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
