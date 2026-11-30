@@ -1,10 +1,22 @@
 /* JustePrix — serveur API + hébergement du frontend PWA.
  * Node.js >= 18. Démarrage : npm install && npm start
+ * Variables d'environnement : copier server/.env.example vers server/.env
  * RÈGLE ABSOLUE : aucun prix n'est inventé ; aucune clé API dans le client. */
 
-require('dotenv') ; // absent volontairement : Node 20.6+ -> node --env-file ; sinon voir README
-const express = require('express');
+const fs = require('fs');
 const path = require('path');
+
+/* Petit chargeur .env sans dépendance externe. */
+(function loadEnv() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2];
+  }
+})();
+
+const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const store = require('./store');
@@ -22,7 +34,7 @@ const SECRET = process.env.SECRET || 'justeprix-dev-secret';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const ALLOW_AUTO_SUB = process.env.ALLOW_AUTO_SUB === '1';
 
-/* ---------- sessions commerçants (JWT-like, HMAC) ---------- */
+/* ---------- sessions commerçants (token signé HMAC) ---------- */
 function sign(obj) {
   const p = Buffer.from(JSON.stringify(obj)).toString('base64url');
   return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
@@ -45,10 +57,10 @@ function activePlan(merchant) {
   return sub ? PLANS[sub.plan] : PLANS.gratuit;
 }
 
-/* ---------- cache 24 h des recherches + quota anonyme ---------- */
+/* ---------- cache 24 h + quota anonyme (plan gratuit) ---------- */
 const searchCache = new Map();
 const CACHE_MS = 24 * 60 * 60 * 1000;
-const quotas = new Map(); // deviceId -> { date, n }
+const quotas = new Map();
 
 function quotaOk(deviceId) {
   const today = new Date().toISOString().slice(0, 10);
@@ -59,7 +71,7 @@ function quotaOk(deviceId) {
   return { ok: true, left: PLANS.gratuit.searchPerDay - q.n };
 }
 
-/* ---------- routes utilitaires ---------- */
+/* ---------- routes ---------- */
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
 app.get('/api/rate', async (req, res) => {
@@ -69,17 +81,13 @@ app.get('/api/rate', async (req, res) => {
 
 app.get('/api/plans', (req, res) => res.json({ plans: PLANS, tax: TAX }));
 
-/* ---------- recherche de prix ---------- */
 app.post('/api/search', async (req, res) => {
   const { article, unitCode = 'kg', quantity = 1, location = 'Kinshasa', deviceId = 'anon' } = req.body || {};
   if (!article || !String(article).trim()) return res.status(400).json({ error: 'Article requis' });
   const qty = Math.max(1, parseFloat(quantity) || 1);
 
   const q = quotaOk(deviceId);
-  if (!q.ok) return res.status(429).json({
-    error: 'Limite du plan gratuit atteinte (10 recherches/jour).',
-    upgrade: true,
-  });
+  if (!q.ok) return res.status(429).json({ error: 'Limite du plan gratuit atteinte (10 recherches/jour).', upgrade: true });
 
   const key = article.toLowerCase().trim() + '|' + unitCode + '|' + qty + '|' + location.toLowerCase();
   const cached = searchCache.get(key);
@@ -90,9 +98,9 @@ app.post('/api/search', async (req, res) => {
   try {
     const rate = await bcc.getRate();
     const offers = [
-      ...store.findProducts(article, unitCode, location),   // commerçants (même lieu)
-      ...store.findContributions(article, unitCode, location), // contributions (même lieu)
-      ...wfp.search(article, unitCode, location),              // PAM/WFP (même ville ou estimation)
+      ...store.findProducts(article, unitCode, location),
+      ...store.findContributions(article, unitCode, location),
+      ...wfp.search(article, unitCode, location),
     ];
     const result = pricing.buildResult({ article, unitCode, quantity: qty, location, offers, rate });
     searchCache.set(key, { ts: Date.now(), result });
@@ -102,12 +110,12 @@ app.post('/api/search', async (req, res) => {
   }
 });
 
-/* ---------- contributions de prix (utilisateurs) ---------- */
+/* ---------- contributions ---------- */
 app.post('/api/contribute', (req, res) => {
   const { article, unitCode = 'kg', location = 'Kinshasa', priceCdf, contributor, note } = req.body || {};
   if (!article || !priceCdf || priceCdf <= 0) return res.status(400).json({ error: 'Article et prix requis' });
   const c = store.addContribution({ article, unitCode, location, priceCdf: parseFloat(priceCdf), contributor, note });
-  res.json({ ok: true, contribution: { ...c }, message: 'Merci ! Votre prix sera affiché avec le badge « Contribution utilisateur ».' });
+  res.json({ ok: true, contribution: c, message: 'Merci ! Votre prix sera affiché avec le badge « Contribution utilisateur ».' });
 });
 
 /* ---------- commerçants ---------- */
@@ -131,31 +139,21 @@ app.post('/api/auth/login', async (req, res) => {
   res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName } });
 });
 
+/* Vitrines publiques : uniquement les commerçants avec un plan incluant la vitrine. */
 app.get('/api/merchants', (req, res) => {
-  const list = require('./store') && store.getMerchant ? null : null;
-  // vitrine publique : boutiques dont le commerçant a un abonnement actif avec vitrine
-  const { PLANS } = require('./plans');
-  const all = require('fs');
-  // simple lecture via store interne
-  res.json({ merchants: publicMerchants() });
-});
-
-function publicMerchants() {
-  // exposé aussi pour /api/merchants
   const out = [];
-  for (const m of listMerchants()) {
+  for (const m of store.__raw().merchants) {
     const sub = store.activeSubscription(m.id);
     const plan = sub ? PLANS[sub.plan] : PLANS.gratuit;
     if (!plan.vitrine) continue;
     out.push({
       id: m.id, shopName: m.shopName, shopType: m.shopType, address: m.address,
-      plan: plan.code, verified: !!plan.verified, priority: !!plan.priority,
+      plan: plan.code, verified: !!plan.verified,
     });
   }
-  return out.sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0));
-}
-function listMerchants() { return rawMerchants(); }
-function rawMerchants() { return require('./store').__raw ? require('./store').__raw().merchants : []; }
+  out.sort((a, b) => (b.plan === 'vip' ? 1 : 0) - (a.plan === 'vip' ? 1 : 0));
+  res.json({ merchants: out });
+});
 
 app.get('/api/merchants/:id/products', (req, res) => {
   const m = store.getMerchant(parseInt(req.params.id, 10));
@@ -171,7 +169,7 @@ app.post('/api/products', (req, res) => {
     return res.status(403).json({ error: 'Pour vendre, un abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois) est requis.', upgrade: true });
   }
   if (store.countProducts(m.id) >= plan.maxProducts) {
-    return res.status(403).json({ error: 'Limite de produits atteinte pour le plan ' + plan.label + (plan.maxProducts === 50 ? ' (50 produits). Passez en VIP pour un nombre illimité.' : '.') });
+    return res.status(403).json({ error: 'Limite de produits atteinte pour le plan ' + plan.label + '. ' + (plan.maxProducts === 50 ? 'Passez en VIP pour un nombre illimité.' : '') });
   }
   const { name, category = 'autres', unitCode = 'unite', priceCdf, note, location } = req.body || {};
   if (!name || !priceCdf || priceCdf <= 0) return res.status(400).json({ error: 'Nom et prix requis' });
@@ -179,10 +177,10 @@ app.post('/api/products', (req, res) => {
   res.json({ ok: true, product: p });
 });
 
-/* ---------- commandes (clients : sans inscription) ---------- */
+/* ---------- commandes (clients sans inscription) ---------- */
 app.post('/api/orders', (req, res) => {
   const { productId, quantity = 1, client = {}, delivery = true } = req.body || {};
-  const product = rawProducts().find(p => p.id === productId && p.active);
+  const product = store.__raw().products.find(p => p.id === productId && p.active);
   if (!product) return res.status(404).json({ error: 'Produit inconnu' });
   const { nom, postnom, prenom, adresse, telephone } = client;
   if (!nom || !postnom || !prenom) return res.status(400).json({ error: 'Nom, postnom et prénom requis' });
@@ -191,27 +189,28 @@ app.post('/api/orders', (req, res) => {
   res.json({ ok: true, orderId: order.id, message: 'Commande transmise au commerçant. Il vous contactera au numéro fourni.' });
 });
 
-function rawProducts() { return require('./store').__raw().products; }
-
 app.get('/api/my/orders', (req, res) => {
   const m = authMerchant(req);
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
-  res.json({ orders: store.ordersByMerchant(m.id) });
+  res.json({
+    orders: store.ordersByMerchant(m.id),
+    salesTotalUsd: m.salesTotalUsd, feesTotalUsd: m.feesTotalUsd,
+  });
 });
 
+/* Marque une commande vendue -> applique la taxe plateforme (2 %, plafond 2 USD,
+ * déclenchée dès 15 USD de ventes cumulées). */
 app.post('/api/orders/:id/sold', (req, res) => {
   const m = authMerchant(req);
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
   const id = parseInt(req.params.id, 10);
-  const order = rawOrders().find(o => o.id === id && o.merchantId === m.id);
+  const order = store.__raw().orders.find(o => o.id === id && o.merchantId === m.id);
   if (!order) return res.status(404).json({ error: 'Commande inconnue' });
   const amountUsd = parseFloat((req.body || {}).amountUsd);
   if (!isFinite(amountUsd) || amountUsd <= 0) return res.status(400).json({ error: 'Montant de la vente en USD requis' });
   const r = store.markSold(id, amountUsd);
   res.json({ ok: true, order: r.order, salesTotalUsd: r.merchant.salesTotalUsd, feesTotalUsd: r.merchant.feesTotalUsd });
 });
-
-function rawOrders() { return require('./store').__raw().orders; }
 
 /* ---------- abonnements ---------- */
 app.post('/api/subscription', (req, res) => {
@@ -222,7 +221,7 @@ app.post('/api/subscription', (req, res) => {
   if (!transactionCode) return res.status(400).json({ error: 'Code de transaction Mobile Money requis (M-Pesa, Orange Money, Airtel Money ou Wave)' });
   const s = store.addSubscription({ merchantId: m.id, plan, transactionCode });
   if (ALLOW_AUTO_SUB) { store.activateSubscription(s.id); return res.json({ ok: true, subscription: s, autoActivated: true }); }
-  res.json({ ok: true, subscription: s, message: 'Paiement enregistré. Votre abonnement sera activé après vérification du code de transaction.' });
+  res.json({ ok: true, subscription: s, message: 'Paiement enregistré. Activation après vérification du code de transaction.' });
 });
 
 app.get('/api/my/subscription', (req, res) => {

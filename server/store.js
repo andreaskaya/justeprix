@@ -4,23 +4,18 @@
 
 const fs = require('fs');
 const path = require('path');
-const { PLANS, TAX } = require('./plans');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 function blank() {
-  return {
-    merchants: [], products: [], orders: [],
-    contributions: [], subscriptions: [],
-  };
+  return { merchants: [], products: [], orders: [], contributions: [], subscriptions: [] };
 }
-let db = load();
-
 function load() {
   try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
   catch { return blank(); }
 }
+let db = load();
 
 function save() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -33,7 +28,8 @@ function nextId(arr) { return arr.reduce((m, x) => Math.max(m, x.id || 0), 0) + 
 function createMerchant({ nom, postnom, prenom, telephone, shopType, shopName, address, passwordHash }) {
   const m = {
     id: nextId(db.merchants), nom, postnom, prenom, telephone, shopType,
-    shopName, address, passwordHash, createdAt: new Date().toISOString(),
+    shopName: shopName || (prenom + ' ' + nom), address, passwordHash,
+    createdAt: new Date().toISOString(),
     salesTotalUsd: 0, feesTotalUsd: 0,
   };
   db.merchants.push(m); save(); return m;
@@ -75,7 +71,6 @@ function createProduct({ merchantId, name, category, unitCode, priceCdf, note, l
 function productsByMerchant(merchantId) { return db.products.filter(p => p.merchantId === merchantId); }
 function countProducts(merchantId) { return productsByMerchant(merchantId).length; }
 
-/* Recherche produit par mots-clés (les deux sens), unité comparable, lieu. */
 function findProducts(article, unitCode, location) {
   const words = String(article).toLowerCase().split(/\s+/).filter(w => w.length > 2);
   const out = [];
@@ -83,7 +78,7 @@ function findProducts(article, unitCode, location) {
     if (!p.active) continue;
     if (location && p.location && p.location.toLowerCase() !== String(location).toLowerCase()) continue;
     const name = p.name.toLowerCase();
-    const hit = words.some(w => name.includes(w)) || (name.length > 2 && article.toLowerCase().includes(name));
+    const hit = words.some(w => name.includes(w)) || (name.length > 2 && String(article).toLowerCase().includes(name));
     if (!hit) continue;
     const m = getMerchant(p.merchantId);
     if (!m) continue;
@@ -97,7 +92,7 @@ function findProducts(article, unitCode, location) {
   return out;
 }
 
-/* ---------- contributions de prix par les utilisateurs ---------- */
+/* ---------- contributions ---------- */
 function addContribution({ article, unitCode, location, priceCdf, contributor, note }) {
   const c = {
     id: nextId(db.contributions), article, unitCode, location,
@@ -122,6 +117,8 @@ function findContributions(article, unitCode, location) {
 }
 
 /* ---------- commandes et taxe plateforme ---------- */
+/* Taxe : dès que les ventes cumulées du vendeur atteignent 15 USD,
+ * chaque vente est taxée à 2 %, plafonnée à 2 USD par vente. */
 function createOrder({ productId, merchantId, quantity, client, delivery }) {
   const o = {
     id: nextId(db.orders), productId, merchantId, quantity,
@@ -133,10 +130,8 @@ function createOrder({ productId, merchantId, quantity, client, delivery }) {
 }
 function ordersByMerchant(merchantId) { return db.orders.filter(o => o.merchantId === merchantId); }
 
-/* Marque une commande vendue et applique la taxe plateforme :
- * dès que les ventes cumulées du vendeur atteignent 15 USD,
- * chaque vente est taxée à 2 %, plafonné à 2 USD par vente. */
 function markSold(orderId, amountUsd) {
+  const { TAX } = require('./plans');
   const o = db.orders.find(x => x.id === orderId);
   if (!o) return null;
   o.status = 'vendu';
@@ -148,14 +143,17 @@ function markSold(orderId, amountUsd) {
     if (m.salesTotalUsd >= TAX.thresholdUsd) {
       o.feeUsd = Math.min(amountUsd * TAX.rate, TAX.capUsd);
       m.feesTotalUsd += o.feeUsd;
-      o.feeNote = 'Taxe plateforme : 2 % de ' + amountUsd.toFixed(2) + ' USD = ' + o.feeUsd.toFixed(2) + ' USD (plafond 2 USD).';
+      o.feeNote = 'Taxe plateforme : 2 % de ' + amountUsd.toFixed(2) + ' USD = ' + o.feeUsd.toFixed(2) + ' USD (plafond 2 USD/vente).';
     } else {
-      o.feeNote = 'Aucune taxe : ventes cumulées (' + m.salesTotalUsd.toFixed(2) + ' USD) inférieures au seuil de ' + TAX.thresholdUsd + ' USD.';
+      o.feeNote = 'Aucune taxe : ventes cumulées (' + m.salesTotalUsd.toFixed(2) + ' USD) < seuil de ' + TAX.thresholdUsd + ' USD.';
     }
   }
   save();
   return { order: o, merchant: m };
 }
+
+/* Accès brut (usage interne serveur) */
+function __raw() { return db; }
 
 module.exports = {
   createMerchant, getMerchant, findMerchantByPhone,
@@ -163,4 +161,5 @@ module.exports = {
   createProduct, productsByMerchant, countProducts, findProducts,
   addContribution, findContributions,
   createOrder, ordersByMerchant, markSold,
+  __raw,
 };
