@@ -2,7 +2,7 @@
  * filtre des valeurs aberrantes (IQR), niveau de confiance, signalement
  * des prix de plus de 3 mois. Aucun prix n'est inventé ici. */
 
-const { unit, comparable, pricePerKg } = require('./units');
+const { unit, pricePerKg } = require('./units');
 
 function median(arr) {
   const s = [...arr].sort((a, b) => a - b);
@@ -34,19 +34,24 @@ function confidence(sourcesCount, maxAgeMonths) {
   return 'faible';
 }
 
-/* Convertit une offre vers l'unité demandée si possible ; sinon null. */
+/* Convertit une offre vers l'unité demandée si possible ; sinon null.
+ * CORRECTION : conversion correcte masse->masse et volume->volume,
+ * via le prix au kg ou au litre. Pas de facteur inventé entre genres
+ * différents (ex. sac -> litre). */
 function normalizeToRequested(offer, wantedUnit, wantedQty) {
-  if (offer.unitCode === wantedUnit && offer.quantity === wantedQty) return offer.valueCdf;
-  const perKgFrom = pricePerKg(offer.valueCdf, offer.unitCode, offer.quantity);
-  const perKgTo = pricePerKg(1, wantedUnit, 1); // facteur masse cible
-  if (perKgFrom !== null && perKgTo !== null && (unit(wantedUnit).kind === 'masse' || unit(wantedUnit).kind === 'volume')) {
-    const factor = unit(wantedUnit).factorKg || unit(wantedUnit).factorL;
-    return perKgFrom * factor * wantedQty;
+  if (offer.unitCode === wantedUnit) {
+    return offer.quantity === wantedQty ? offer.valueCdf : (offer.valueCdf / offer.quantity) * wantedQty;
   }
-  if (comparable(offer.unitCode, wantedUnit) && offer.quantity === 1) {
-    return offer.valueCdf * wantedQty;
+  const uo = unit(offer.unitCode), uw = unit(wantedUnit);
+  if (uo.kind === 'masse' && uw.kind === 'masse') {
+    const perKg = offer.valueCdf / (uo.factorKg * offer.quantity);
+    return perKg * uw.factorKg * wantedQty;
   }
-  return null;
+  if (uo.kind === 'volume' && uw.kind === 'volume') {
+    const perL = offer.valueCdf / ((uo.factorL || 1) * offer.quantity);
+    return perL * (uw.factorL || 1) * wantedQty;
+  }
+  return null; // genres différents -> non comparable, écartée honnêtement
 }
 
 /* Construit le résultat complet d'une recherche. */
@@ -66,14 +71,14 @@ function buildResult({ article, unitCode, quantity, location, offers, rate }) {
       status: 'pas_de_donnee',
       article, unitCode, quantity, location,
       rate,
-      message: 'Pas de donnée fiable pour cet article / cette unité / ce lieu. Aucun prix n\u2019a été inventé. Essayez une autre unité (ex. kg) ou consultez les prix proposés par les commerçants.',
+      message: 'Pas de donnée fiable pour cet article / cette unité / ce lieu. Aucun prix n\u2019a été inventé. Essayez une autre unité (ex. kg), consultez les boutiques des commerçants, ou proposez un prix vous-même.',
       notes,
     };
   }
 
   const isEstimation = found.length === 0;
   if (isEstimation) {
-    const cities = [...new Set(chosen.map(o => o.market))].join(', ');
+    const cities = [...new Set(chosen.map(o => o.market))].slice(0, 5).join(', ');
     notes.push('Aucun prix direct trouvé à ' + location + '. Estimation à partir d\u2019autres marchés de RDC : ' + cities + '.');
     notes.push('Hypothèses : transport et taxes locaux non ajustés automatiquement (pas de série publique fiable). Le prix réel à ' + location + ' peut différer.');
   }

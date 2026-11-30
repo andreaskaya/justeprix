@@ -9,7 +9,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 function blank() {
-  return { merchants: [], products: [], orders: [], contributions: [], subscriptions: [] };
+  return { merchants: [], products: [], orders: [], contributions: [], subscriptions: [], messages: [] };
 }
 function load() {
   try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
@@ -25,10 +25,11 @@ function save() {
 function nextId(arr) { return arr.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1; }
 
 /* ---------- commerçants ---------- */
-function createMerchant({ nom, postnom, prenom, telephone, shopType, shopName, address, passwordHash }) {
+function createMerchant({ nom, postnom, prenom, telephone, whatsapp, shopType, shopName, address, passwordHash }) {
   const m = {
-    id: nextId(db.merchants), nom, postnom, prenom, telephone, shopType,
-    shopName: shopName || (prenom + ' ' + nom), address, passwordHash,
+    id: nextId(db.merchants), nom, postnom, prenom, telephone,
+    whatsapp: whatsapp || telephone, // numéro WhatsApp du vendeur pour les clients
+    shopType, shopName: shopName || (prenom + ' ' + nom), address, passwordHash,
     createdAt: new Date().toISOString(),
     salesTotalUsd: 0, feesTotalUsd: 0,
   };
@@ -152,6 +153,18 @@ function markSold(orderId, amountUsd) {
   return { order: o, merchant: m };
 }
 
+/* ---------- messages (chat intégré, sans inscription client) ---------- */
+function addMessage({ merchantId, productId, sender, text }) {
+  const msg = {
+    id: nextId(db.messages), merchantId, productId: productId || null,
+    sender: { nom: sender.nom || '', postnom: sender.postnom || '', prenom: sender.prenom || '', telephone: sender.telephone || '' },
+    text, read: false,
+    createdAt: new Date().toISOString(),
+  };
+  db.messages.push(msg); save(); return msg;
+}
+function messagesByMerchant(merchantId) { return db.messages.filter(x => x.merchantId === merchantId); }
+
 /* Accès brut (usage interne serveur) */
 function __raw() { return db; }
 
@@ -161,5 +174,6 @@ module.exports = {
   createProduct, productsByMerchant, countProducts, findProducts,
   addContribution, findContributions,
   createOrder, ordersByMerchant, markSold,
+  addMessage, messagesByMerchant,
   __raw,
 };

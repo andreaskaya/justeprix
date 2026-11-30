@@ -1,22 +1,23 @@
 /* JustePrix — accès aux prix alimentaires du PAM/WFP (HDX).
  * Les données proviennent du CSV WFP transformé par scripts/fetch-wfp.js
  * en server/data/wfp-data.json. Si le fichier est absent, le module
- * retourne une liste vide — il n'invente JAMAIS de prix. */
+ * retourne une liste vide — il n'invente JAMAIS de prix.
+ * Note : WFP couvre l'alimentation ; les autres catégories (vêtements, TV,
+ * chaussures, sacs…) reposent sur les commerçants et contributions. */
 
 const fs = require('fs');
 const path = require('path');
-const { comparable, pricePerKg } = require('./units');
+const { unit } = require('./units');
 
 let data = [];
 const WFP_FILE = path.join(__dirname, 'data', 'wfp-data.json');
 function load() {
   try { data = JSON.parse(fs.readFileSync(WFP_FILE, 'utf8')); }
- catch { data = []; }
+  catch { data = []; }
 }
 load();
 
-/* Correspondance article saisi -> marchandise WFP. Les noms WFP réels sont
- * détectés automatiquement par fetch-wfp.js ; ici on ne fait que filtrer. */
+/* Correspondance article saisi -> marchandise WFP. */
 const MAP = [
   { test: /\briz\b|rice/i, wfp: /riz/i },
   { test: /ma[ïi]s|farine/i, wfp: /(farine de ma[ïi]s|ma[ïi]s)/i },
@@ -30,18 +31,23 @@ const MAP = [
   { test: /makala|charbon/i, wfp: /charbon/i },
 ];
 
-/* Offres WFP compatibles avec la demande (même famille d'article, unité comparable). */
+/* Offres WFP compatibles : même famille d'unité (masse ou volume)
+ * ou unité identique. Les unités inconnues (gobelet, tas…) sont écartées
+ * si l'unité demandée est une masse/volume — jamais de facteur inventé. */
 function search(article, unitCode, location) {
   if (!data.length) return [];
   const entry = MAP.find(x => x.test.test(article));
   if (!entry) return [];
+  const wanted = unit(unitCode);
   const rows = data.filter(r => entry.wfp.test(r.commodity) && r.market);
   const offers = [];
   for (const r of rows) {
     const sameMarket = r.market.toLowerCase().includes((location || '').toLowerCase());
-    const unitOk = comparable(r.unitCode, unitCode);
-    const perKgOk = pricePerKg(r.priceCdf, r.unitCode) !== null && pricePerKg(0.0001, unitCode) !== null;
-    if (!unitOk && !perKgOk) continue; // unités non équivalentes -> ignorées honnêtement
+    const offerUnit = unit(r.unitCode);
+    const sameFamily =
+      r.unitCode === unitCode ||
+      ((offerUnit.kind === 'masse' || offerUnit.kind === 'volume') && offerUnit.kind === wanted.kind);
+    if (!sameFamily) continue;
     offers.push({
       kind: 'wfp',
       valueCdf: r.priceCdf,

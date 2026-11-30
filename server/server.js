@@ -1,6 +1,5 @@
-/* JustePrix — serveur API + hébergement du frontend PWA.
+/* JustePrix — serveur API + hébergement du frontend PWA (mobile ET desktop).
  * Node.js >= 18. Démarrage : npm install && npm start
- * Variables d'environnement : copier server/.env.example vers server/.env
  * RÈGLE ABSOLUE : aucun prix n'est inventé ; aucune clé API dans le client. */
 
 const fs = require('fs');
@@ -33,6 +32,7 @@ app.use(express.static(path.join(__dirname, '..', 'client')));
 const SECRET = process.env.SECRET || 'justeprix-dev-secret';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const ALLOW_AUTO_SUB = process.env.ALLOW_AUTO_SUB === '1';
+const ADMIN_WHATSAPP = (process.env.ADMIN_WHATSAPP || '').replace(/[^0-9]/g, '');
 
 /* ---------- sessions commerçants (token signé HMAC) ---------- */
 function sign(obj) {
@@ -74,12 +74,23 @@ function quotaOk(deviceId) {
 /* ---------- routes ---------- */
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
+/* Config publique (support WhatsApp de l'admin, si défini) */
+app.get('/api/config', (req, res) => res.json({ adminWhatsapp: ADMIN_WHATSAPP || null }));
+
 app.get('/api/rate', async (req, res) => {
   try { res.json(await bcc.getRate()); }
   catch (e) { res.status(503).json({ error: e.message }); }
 });
 
 app.get('/api/plans', (req, res) => res.json({ plans: PLANS, tax: TAX }));
+
+/* ---------- catégories (tous objets du quotidien, sauf voitures/maisons) ---------- */
+const CATEGORIES = [
+  'alimentation', 'mode (vêtements, chaussures, sacs à main)', 'hygiène et beauté',
+  'électronique (TV, téléphones, accessoires)', 'construction', 'énergie',
+  'transport (moto, vélo, pièces)', 'logement (location, meubles)', 'santé', 'autres',
+];
+app.get('/api/categories', (req, res) => res.json({ categories: CATEGORIES }));
 
 app.post('/api/search', async (req, res) => {
   const { article, unitCode = 'kg', quantity = 1, location = 'Kinshasa', deviceId = 'anon' } = req.body || {};
@@ -119,24 +130,30 @@ app.post('/api/contribute', (req, res) => {
 });
 
 /* ---------- commerçants ---------- */
+function cleanPhone(p) { return String(p || '').replace(/[^0-9]/g, ''); }
+
 app.post('/api/auth/register', async (req, res) => {
-  const { nom, postnom, prenom, telephone, shopType, shopName, address, password } = req.body || {};
+  const { nom, postnom, prenom, telephone, whatsapp, shopType, shopName, address, password } = req.body || {};
   if (!nom || !postnom || !prenom || !telephone || !shopType || !address || !password || password.length < 6) {
     return res.status(400).json({ error: 'Champs requis : nom, postnom, prénom, téléphone, type de boutique, adresse, mot de passe (6+ caractères)' });
   }
-  if (store.findMerchantByPhone(telephone)) return res.status(409).json({ error: 'Un compte existe déjà avec ce téléphone' });
+  const tel = cleanPhone(telephone);
+  if (tel.length < 8) return res.status(400).json({ error: 'Numéro de téléphone invalide' });
+  const wa = cleanPhone(whatsapp) || tel;
+  if (wa.length < 8) return res.status(400).json({ error: 'Numéro WhatsApp invalide' });
+  if (store.findMerchantByPhone(tel)) return res.status(409).json({ error: 'Un compte existe déjà avec ce téléphone' });
   const passwordHash = await bcrypt.hash(password, 10);
-  const m = store.createMerchant({ nom, postnom, prenom, telephone, shopType, shopName, address, passwordHash });
-  res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName } });
+  const m = store.createMerchant({ nom, postnom, prenom, telephone: tel, whatsapp: wa, shopType, shopName, address, passwordHash });
+  res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName, whatsapp: m.whatsapp } });
 });
 
 app.post('/api/auth/login', async (req, res) => {
   const { telephone, password } = req.body || {};
-  const m = store.findMerchantByPhone(telephone);
+  const m = store.findMerchantByPhone(cleanPhone(telephone));
   if (!m || !(await bcrypt.compare(password, m.passwordHash))) {
     return res.status(401).json({ error: 'Téléphone ou mot de passe incorrect' });
   }
-  res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName } });
+  res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName, whatsapp: m.whatsapp } });
 });
 
 /* Vitrines publiques : uniquement les commerçants avec un plan incluant la vitrine. */
@@ -148,6 +165,7 @@ app.get('/api/merchants', (req, res) => {
     if (!plan.vitrine) continue;
     out.push({
       id: m.id, shopName: m.shopName, shopType: m.shopType, address: m.address,
+      whatsapp: m.whatsapp, // pour le bouton « Contacter sur WhatsApp »
       plan: plan.code, verified: !!plan.verified,
     });
   }
@@ -198,8 +216,6 @@ app.get('/api/my/orders', (req, res) => {
   });
 });
 
-/* Marque une commande vendue -> applique la taxe plateforme (2 %, plafond 2 USD,
- * déclenchée dès 15 USD de ventes cumulées). */
 app.post('/api/orders/:id/sold', (req, res) => {
   const m = authMerchant(req);
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
@@ -210,6 +226,22 @@ app.post('/api/orders/:id/sold', (req, res) => {
   if (!isFinite(amountUsd) || amountUsd <= 0) return res.status(400).json({ error: 'Montant de la vente en USD requis' });
   const r = store.markSold(id, amountUsd);
   res.json({ ok: true, order: r.order, salesTotalUsd: r.merchant.salesTotalUsd, feesTotalUsd: r.merchant.feesTotalUsd });
+});
+
+/* ---------- chat intégré (clients sans inscription, pour la sécurité) ---------- */
+app.post('/api/messages', (req, res) => {
+  const { merchantId, productId, sender = {}, text } = req.body || {};
+  if (!merchantId || !store.getMerchant(parseInt(merchantId, 10))) return res.status(404).json({ error: 'Boutique inconnue' });
+  if (!text || !String(text).trim() || String(text).length > 1000) return res.status(400).json({ error: 'Message requis (1000 caractères max)' });
+  if (!sender.nom || !sender.prenom) return res.status(400).json({ error: 'Nom et prénom requis pour discuter avec le vendeur' });
+  const msg = store.addMessage({ merchantId: parseInt(merchantId, 10), productId: productId || null, sender, text: String(text).trim() });
+  res.json({ ok: true, message: 'Message envoyé au vendeur. Il vous répondra sur WhatsApp ou dans l\u2019app.' });
+});
+
+app.get('/api/my/messages', (req, res) => {
+  const m = authMerchant(req);
+  if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
+  res.json({ messages: store.messagesByMerchant(m.id) });
 });
 
 /* ---------- abonnements ---------- */
