@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b3d2e">
+  <meta name="theme-color" content="#07281e">
   <meta name="description" content="JustePrix — prix des aliments, produits et services en RDC. Kinshasa par défaut. Aucun prix inventé.">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -11,12 +11,21 @@
   <title>JustePrix — les vrais prix en RDC</title>
 </head>
 <body>
-<header>
-  <h1>🛒 <span id="brand">JustePrix</span></h1>
-  <button id="langBtn" onclick="toggleLang()">LN</button>
+
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark">JP</div>
+      <div>
+        <h1>JustePrix</h1>
+        <p class="brand-sub">Les vrais prix en RDC</p>
+      </div>
+    </div>
+    <button id="langBtn" class="lang-btn" onclick="toggleLang()" aria-label="Changer de langue">LN</button>
+  </div>
 </header>
 
-<nav class="tabs">
+<nav class="tabs" id="tabs">
   <button data-tab="search" class="active" onclick="showTab('search')">🔍 Prix</button>
   <button data-tab="list" onclick="showTab('list')">📝 Liste</button>
   <button data-tab="history" onclick="showTab('history')">🕓 Historique</button>
@@ -30,11 +39,26 @@
 
   <!-- RECHERCHE -->
   <section id="tab-search">
-    <div class="card">
-      <h2 id="t_search">Rechercher un prix</h2>
-      <p class="muted">Tous les objets du quotidien : nourriture, vêtements, chaussures, sacs à main, télévisions… (pas de voitures ni de maisons)</p>
+    <div class="hero">
+      <h2 class="hero-title">Quel est le juste prix&nbsp;?</h2>
+      <p class="hero-sub">Aliments, vêtements, chaussures, télévisions, sacs à main… tous les objets du quotidien à Kinshasa et partout en RDC. <b>Aucun prix inventé.</b></p>
+    </div>
+
+    <div class="card search-card">
+      <div class="chips" id="catChips">
+        <button class="chip" onclick="fillArticle('riz')">🌾 Riz</button>
+        <button class="chip" onclick="fillArticle('farine de maïs')">🌽 Farine</button>
+        <button class="chip" onclick="fillArticle('huile végétale')">🛢️ Huile</button>
+        <button class="chip" onclick="fillArticle('télévision')">📺 Télévision</button>
+        <button class="chip" onclick="fillArticle('téléphone')">📱 Téléphone</button>
+        <button class="chip" onclick="fillArticle('sac à main')">👜 Sac à main</button>
+        <button class="chip" onclick="fillArticle('chaussures')">👟 Chaussures</button>
+        <button class="chip" onclick="fillArticle('chemise')">👕 Chemise</button>
+        <button class="chip" onclick="fillArticle('savon')">🧼 Savon</button>
+        <button class="chip" onclick="fillArticle('makala')">🔥 Makala</button>
+      </div>
       <label for="q">Article</label>
-      <input id="q" list="suggestions" placeholder="ex. riz, télévision, sac à main, chaussures">
+      <input id="q" list="suggestions" placeholder="ex. riz, télévision, sac à main…">
       <datalist id="suggestions">
         <option value="riz"><option value="farine de maïs"><option value="huile végétale">
         <option value="makala"><option value="ciment"><option value="sucre">
@@ -45,21 +69,28 @@
         <option value="savon"><option value="lotion"><option value="détergent">
         <option value="moustiquaire"><option value="bidon d'eau"><option value="paraffine">
       </datalist>
-      <label for="qty">Quantité</label>
-      <input id="qty" type="number" min="1" step="1" value="1" inputmode="numeric">
-      <label for="unit">Unité</label>
-      <select id="unit">
-        <option value="kg">kg</option><option value="g">g</option>
-        <option value="L">litre</option><option value="ml">ml</option>
-        <option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option>
-        <option value="sac">sac (poids inconnu)</option>
-        <option value="gobelet">gobelet</option><option value="sakombi">sakombi</option>
-        <option value="tas">tas</option><option value="unite" selected>pièce</option><option value="service">service</option>
-      </select>
+      <div class="row-2">
+        <div>
+          <label for="qty">Quantité</label>
+          <input id="qty" type="number" min="1" step="1" value="1" inputmode="numeric">
+        </div>
+        <div>
+          <label for="unit">Unité</label>
+          <select id="unit">
+            <option value="unite" selected>pièce</option>
+            <option value="kg">kg</option><option value="g">g</option>
+            <option value="L">litre</option><option value="ml">ml</option>
+            <option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option>
+            <option value="sac">sac (poids inconnu)</option>
+            <option value="gobelet">gobelet</option><option value="sakombi">sakombi</option>
+            <option value="tas">tas</option><option value="service">service</option>
+          </select>
+        </div>
+      </div>
       <label for="place">Lieu</label>
       <input id="place" value="Kinshasa">
-      <button class="btn" id="searchBtn" onclick="doSearch()">Rechercher</button>
-      <p class="muted" id="quotaInfo"></p>
+      <button class="btn btn-primary" id="searchBtn" onclick="doSearch()">Rechercher le juste prix</button>
+      <p class="muted quota" id="quotaInfo"></p>
     </div>
     <div id="result"></div>
   </section>
@@ -70,7 +101,7 @@
       <h2 id="t_list">Liste de courses</h2>
       <div id="listItems"></div>
       <div class="total" id="listTotal"></div>
-      <button class="btn gold" onclick="clearList()">Vider la liste</button>
+      <button class="btn btn-gold" onclick="clearList()">Vider la liste</button>
     </div>
   </section>
 
@@ -93,7 +124,7 @@
       <label for="c_place">Lieu</label><input id="c_place" value="Kinshasa">
       <label for="c_price">Prix en CDF</label><input id="c_price" type="number" min="1" inputmode="numeric" placeholder="25000">
       <label for="c_name">Votre nom (facultatif)</label><input id="c_name" placeholder="anonyme">
-      <button class="btn" onclick="doContribute()">Envoyer</button>
+      <button class="btn btn-primary" onclick="doContribute()">Envoyer</button>
       <div id="c_msg"></div>
     </div>
   </section>
@@ -101,9 +132,9 @@
   <!-- BOUTIQUES -->
   <section id="tab-shops" hidden>
     <div class="card">
-      <h2>Boutiques</h2>
+      <h2>Boutiques vérifiées</h2>
       <p class="muted">Contactez le vendeur par WhatsApp ou discutez directement dans l'app (plus sûr : aucun numéro n'est exigé).</p>
-      <div id="shopsList"></div>
+      <div id="shopsList" class="shop-grid"></div>
     </div>
   </section>
 
@@ -113,14 +144,16 @@
       <div class="card">
         <h2 id="shopTitle">Ma boutique</h2>
         <p class="muted" id="planInfo"></p>
-        <button class="btn small" onclick="showMerchantBox('products')">Mes produits</button>
-        <button class="btn small" onclick="showMerchantBox('orders')">Mes commandes</button>
-        <button class="btn small" onclick="showMerchantBox('messages')">Mes messages</button>
-        <button class="btn small" onclick="showMerchantBox('sub')">Abonnement</button>
+        <div class="pill-row">
+          <button class="pill" onclick="showMerchantBox('products')">📦 Produits</button>
+          <button class="pill" onclick="showMerchantBox('orders')">🧾 Commandes</button>
+          <button class="pill" onclick="showMerchantBox('messages')">💬 Messages</button>
+          <button class="pill" onclick="showMerchantBox('sub')">💎 Abonnement</button>
+        </div>
         <div id="merchantBox" style="margin-top:.8rem"></div>
       </div>
       <div class="card">
-        <button class="btn small" onclick="logout()">Déconnexion</button>
+        <button class="btn btn-ghost" onclick="logout()">Déconnexion</button>
       </div>
     </div>
     <div id="merchantLogin">
@@ -128,22 +161,26 @@
         <h2>Connexion commerçant</h2>
         <label for="l_tel">Téléphone</label><input id="l_tel" inputmode="tel">
         <label for="l_pass">Mot de passe</label><input id="l_pass" type="password">
-        <button class="btn" onclick="doLogin()">Se connecter</button>
+        <button class="btn btn-primary" onclick="doLogin()">Se connecter</button>
       </div>
       <div class="card">
         <h2>Inscription commerçant</h2>
-        <p class="muted">Pour vendre, il faut un abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois). L'inscription est gratuite.</p>
-        <label for="r_nom">Nom</label><input id="r_nom">
-        <label for="r_postnom">Postnom</label><input id="r_postnom">
+        <p class="muted">Inscription gratuite. Pour vendre : abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois).</p>
+        <div class="row-2">
+          <div><label for="r_nom">Nom</label><input id="r_nom"></div>
+          <div><label for="r_postnom">Postnom</label><input id="r_postnom"></div>
+        </div>
         <label for="r_prenom">Prénom</label><input id="r_prenom">
-        <label for="r_tel">Téléphone</label><input id="r_tel" inputmode="tel" placeholder="ex. 0810000000">
-        <label for="r_wa">Numéro WhatsApp (si différent, sinon laissez vide)</label><input id="r_wa" inputmode="tel" placeholder="ex. 243810000000">
+        <div class="row-2">
+          <div><label for="r_tel">Téléphone</label><input id="r_tel" inputmode="tel" placeholder="ex. 0810000000"></div>
+          <div><label for="r_wa">WhatsApp (si différent)</label><input id="r_wa" inputmode="tel" placeholder="ex. 243810000000"></div>
+        </div>
         <label for="r_shop">Nom de la boutique (facultatif)</label><input id="r_shop">
         <label for="r_type">Type de boutique</label>
         <select id="r_type"><option>alimentation</option><option>mode (vêtements, chaussures, sacs à main)</option><option>hygiène et beauté</option><option>électronique (TV, téléphones, accessoires)</option><option>construction</option><option>énergie</option><option>transport (moto, vélo, pièces)</option><option>logement (location, meubles)</option><option>santé</option><option>autres</option></select>
         <label for="r_addr">Adresse</label><input id="r_addr">
         <label for="r_pass">Mot de passe (6+ caractères)</label><input id="r_pass" type="password">
-        <button class="btn" onclick="doRegister()">Créer mon compte</button>
+        <button class="btn btn-gold" onclick="doRegister()">Créer mon compte</button>
       </div>
     </div>
   </section>
@@ -157,12 +194,12 @@
       <label for="defPlace">Lieu par défaut</label>
       <input id="defPlace" onchange="localStorage.setItem('place', this.value)">
       <label>Effacer les données locales (historique, liste)</label>
-      <button class="btn" onclick="localStorage.clear(); location.reload()">Effacer</button>
+      <button class="btn btn-ghost" onclick="localStorage.clear(); location.reload()">Effacer</button>
       <div id="supportBox" style="margin-top:.8rem"></div>
     </div>
     <div class="card">
       <h2>Abonnements commerçants</h2>
-      <div id="plansBox"></div>
+      <div id="plansBox" class="plans-grid"></div>
       <p class="muted">Taxe plateforme : après 15 USD de ventes cumulées par vendeur, 2 % par vente, plafonnés à 2 USD.</p>
     </div>
   </section>
