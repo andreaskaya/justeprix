@@ -1,5 +1,6 @@
 /* JustePrix — application (vanilla JS, aucune dépendance).
- * Légère : conçue pour un Android modeste avec une connexion lente. */
+ * Légère : conçue pour un Android modeste avec une connexion lente.
+ * Fonctionne aussi en site web desktop. */
 
 const $ = (id) => document.getElementById(id);
 
@@ -190,27 +191,76 @@ async function doContribute() {
   } catch (e) { $('c_msg').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
 }
 
-/* ---------- boutiques ---------- */
+/* ---------- boutiques + WhatsApp + chat ---------- */
+let currentShop = null; // { id, shopName, whatsapp }
+
+function waLink(phone, text) {
+  return 'https://wa.me/' + String(phone).replace(/[^0-9]/g, '') +
+    '?text=' + encodeURIComponent(text || 'Bonjour, je vous contacte depuis l\u2019application JustePrix.');
+}
+
 async function loadShops() {
   try {
     const r = await api('/api/merchants');
+    currentShop = null;
     $('shopsList').innerHTML = r.merchants.length
       ? r.merchants.map(m => '<div class="list-item"><span><b>' + esc(m.shopName) + '</b> ' + (m.verified ? '<span class="badge trouve">✔ Vérifié</span>' : '') +
         '<br><small class="muted">' + esc(m.shopType) + ' — ' + esc(m.address) + ' — plan ' + esc(m.plan) + '</small></span>' +
-        '<button class="btn small" onclick="loadShopProducts(' + m.id + ')">Voir</button></div>').join('')
+        '<span class="actions">' +
+        '<button class="btn small wa" onclick="contactWa(' + JSON.stringify(m.whatsapp) + ', ' + JSON.stringify(m.shopName) + ')">💬 WhatsApp</button>' +
+        '<button class="btn small" onclick="openChat(' + m.id + ', ' + JSON.stringify(m.shopName) + ')">🔒 Chat app</button>' +
+        '<button class="btn small" onclick="loadShopProducts(' + m.id + ')">Produits</button>' +
+        '</span></div>').join('')
       : '<p class="muted">Aucune boutique pour le moment.</p>';
   } catch (e) { $('shopsList').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
 }
+
+function contactWa(phone, shopName) {
+  window.open(waLink(phone, 'Bonjour ' + shopName + ', je vous contacte depuis JustePrix. Je souhaite des informations sur vos produits.'), '_blank');
+}
+
+/* Chat intégré : le client ne donne QUE nom + prénom (sécurité, pas de numéro exigé). */
+function openChat(merchantId, shopName) {
+  $('shopsList').innerHTML =
+    '<h2 style="color:var(--green)">💬 Discuter avec ' + esc(shopName) + '</h2>' +
+    '<p class="muted">Message envoyé via l\u2019application — votre numéro n\u2019est pas exigé.</p>' +
+    '<label>Votre prénom</label><input id="m_prenom">' +
+    '<label>Votre nom</label><input id="m_nom">' +
+    '<label>Votre message</label><textarea id="m_text" placeholder="Bonjour, le sac de riz de 25 kg est-il disponible ?"></textarea>' +
+    '<button class="btn" onclick="sendMessage(' + merchantId + ', ' + JSON.stringify(shopName) + ')">Envoyer</button>' +
+    '<div id="m_msg" style="margin-top:.5rem"></div>' +
+    '<div style="margin-top:.8rem"><button class="btn small" onclick="loadShops()">← Retour</button></div>';
+}
+
+async function sendMessage(merchantId, shopName) {
+  const sender = { prenom: $('m_prenom').value.trim(), nom: $('m_nom').value.trim() };
+  const text = $('m_text').value.trim();
+  if (!sender.prenom || !sender.nom || !text) {
+    $('m_msg').innerHTML = '<div class="error">Prénom, nom et message requis.</div>'; return;
+  }
+  try {
+    const r = await api('/api/messages', { method: 'POST', body: JSON.stringify({ merchantId, sender, text }) });
+    $('m_msg').innerHTML = '<div class="ok">' + esc(r.message) + '</div>';
+    $('m_text').value = '';
+  } catch (e) { $('m_msg').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
+}
+
 async function loadShopProducts(id) {
   try {
+    const shops = (await api('/api/merchants')).merchants;
+    currentShop = shops.find(s => s.id === id) || null;
     const r = await api('/api/merchants/' + id + '/products');
     $('shopsList').innerHTML = (r.products.length ? r.products.map(p =>
       '<div class="list-item"><span><b>' + esc(p.name) + '</b> — ' + fmtCdf(p.priceCdf) + ' / ' + unitLabel(p.unitCode) +
       '<br><small class="muted">' + esc(p.note || '') + '</small></span>' +
-      '<button class="btn small" onclick="orderProduct(' + p.id + ')">Commander</button></div>').join('')
+      '<span class="actions">' +
+      '<button class="btn small" onclick="orderProduct(' + p.id + ')">Commander</button>' +
+      (currentShop ? '<button class="btn small wa" onclick="contactWa(' + JSON.stringify(currentShop.whatsapp) + ', ' + JSON.stringify(currentShop.shopName) + ')">💬</button>' : '') +
+      '</span></div>').join('')
       : '<p class="muted">Aucun produit affiché.</p>') + '<div style="margin-top:.5rem"><button class="btn small" onclick="loadShops()">← Retour</button></div>';
   } catch (e) { $('shopsList').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
 }
+
 async function orderProduct(productId) {
   const nom = prompt('Votre nom :'); if (!nom) return;
   const postnom = prompt('Votre postnom :'); if (!postnom) return;
@@ -227,7 +277,8 @@ async function orderProduct(productId) {
 async function doRegister() {
   const body = {
     nom: $('r_nom').value.trim(), postnom: $('r_postnom').value.trim(), prenom: $('r_prenom').value.trim(),
-    telephone: $('r_tel').value.trim(), shopName: $('r_shop').value.trim(), shopType: $('r_type').value,
+    telephone: $('r_tel').value.trim(), whatsapp: $('r_wa').value.trim(),
+    shopName: $('r_shop').value.trim(), shopType: $('r_type').value,
     address: $('r_addr').value.trim(), password: $('r_pass').value,
   };
   try {
@@ -255,6 +306,7 @@ async function checkMerchantSession() {
     const p = r.plan;
     $('planInfo').innerHTML = 'Plan actuel : <b>' + esc(p.label) + '</b>' +
       (p.sell ? ' — vente autorisée (' + (p.maxProducts === Infinity ? 'produits illimités' : p.maxProducts + ' produits max') + ')' : ' — pour vendre, passez au plan Premium (7,5 USD) ou VIP (20 USD)');
+    if (merchantBoxView !== 'messages') showMerchantBox('products');
   } catch (e) { if (String(e.message).includes('requise')) logout(); }
 }
 
@@ -263,14 +315,15 @@ function showMerchantBox(which) {
   merchantBoxView = which;
   if (which === 'products') renderMerchantProducts();
   if (which === 'orders') renderMerchantOrders();
+  if (which === 'messages') renderMerchantMessages();
   if (which === 'sub') renderSubscription();
 }
 
 async function renderMerchantProducts() {
   const box = $('merchantBox');
   box.innerHTML = '<h2>Ajouter un produit</h2>' +
-    '<label>Nom</label><input id="p_name" placeholder="Sac de riz 25 kg">' +
-    '<label>Catégorie</label><select id="p_cat"><option>alimentation</option><option>hygiène et beauté</option><option>électronique</option><option>construction</option><option>énergie</option><option>transport</option><option>logement</option><option>santé</option><option>autres</option></select>' +
+    '<label>Nom</label><input id="p_name" placeholder="ex. Télévision Samsung 32 pouces">' +
+    '<label>Catégorie</label><select id="p_cat"><option>alimentation</option><option>mode (vêtements, chaussures, sacs à main)</option><option>hygiène et beauté</option><option>électronique (TV, téléphones, accessoires)</option><option>construction</option><option>énergie</option><option>transport (moto, vélo, pièces)</option><option>logement (location, meubles)</option><option>santé</option><option>autres</option></select>' +
     '<label>Unité</label><select id="p_unit"><option value="kg">kg</option><option value="L">litre</option><option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option><option value="unite">pièce</option></select>' +
     '<label>Prix en CDF</label><input id="p_price" type="number" min="1">' +
     '<label>Lieu</label><input id="p_place" value="Kinshasa">' +
@@ -325,6 +378,23 @@ async function markSold(id) {
   } catch (e) { alert(e.message); }
 }
 
+/* Messages reçus via le chat de l'app */
+async function renderMerchantMessages() {
+  const box = $('merchantBox');
+  try {
+    const r = await api('/api/my/messages', { headers: authHeaders() });
+    box.innerHTML = r.messages.length
+      ? r.messages.map(m =>
+        '<div class="list-item"><span><b>' + esc(m.sender.prenom + ' ' + m.sender.nom) + '</b>' +
+        (m.sender.telephone ? ' — <small class="muted">WhatsApp : ' + esc(m.sender.telephone) + '</small>' : '') +
+        '<br>' + esc(m.text) +
+        '<br><small class="muted">' + new Date(m.createdAt).toLocaleString('fr-FR') + '</small></span>' +
+        (m.sender.telephone ? '<button class="btn small wa" onclick="contactWa(' + JSON.stringify(m.sender.telephone) + ', ' + JSON.stringify(m.sender.prenom) + ')">💬 Répondre</button>' : '') +
+        '</div>').join('')
+      : '<p class="muted">Aucun message pour le moment.</p>';
+  } catch (e) { box.innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
+}
+
 function renderSubscription() {
   const box = $('merchantBox');
   box.innerHTML = '<h2>Choisir un plan</h2>' +
@@ -342,7 +412,7 @@ async function subscribe() {
   } catch (e) { $('s_msg').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
 }
 
-/* ---------- plans publics ---------- */
+/* ---------- plans publics + support ---------- */
 async function loadPlans() {
   try {
     const r = await api('/api/plans');
@@ -358,6 +428,13 @@ async function loadPlans() {
       (p.stats ? '<li>Statistiques</li>' : '') +
       '</ul></div>').join('');
   } catch (e) { $('plansBox').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
+  try {
+    const cfg = await api('/api/config');
+    if (cfg.adminWhatsapp) {
+      $('supportBox').innerHTML = '<label>Support JustePrix</label>' +
+        '<button class="btn wa" onclick="contactWa(' + JSON.stringify(cfg.adminWhatsapp) + ', \u0027Support JustePrix\u0027)">💬 Contacter le support sur WhatsApp</button>';
+    }
+  } catch (e) { /* pas de support configuré */ }
 }
 
 /* ---------- init ---------- */

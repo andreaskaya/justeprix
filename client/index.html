@@ -32,12 +32,18 @@
   <section id="tab-search">
     <div class="card">
       <h2 id="t_search">Rechercher un prix</h2>
-      <label for="q">Article (ex. riz, farine de maïs, huile)</label>
-      <input id="q" list="suggestions" placeholder="riz">
+      <p class="muted">Tous les objets du quotidien : nourriture, vêtements, chaussures, sacs à main, télévisions… (pas de voitures ni de maisons)</p>
+      <label for="q">Article</label>
+      <input id="q" list="suggestions" placeholder="ex. riz, télévision, sac à main, chaussures">
       <datalist id="suggestions">
         <option value="riz"><option value="farine de maïs"><option value="huile végétale">
         <option value="makala"><option value="ciment"><option value="sucre">
         <option value="haricot"><option value="pétrole"><option value="pain">
+        <option value="télévision"><option value="téléphone"><option value="écouteurs">
+        <option value="sac à main"><option value="chaussures"><option value="sandales">
+        <option value="chemise"><option value="pagne"><option value="pantalon">
+        <option value="savon"><option value="lotion"><option value="détergent">
+        <option value="moustiquaire"><option value="bidon d'eau"><option value="paraffine">
       </datalist>
       <label for="qty">Quantité</label>
       <input id="qty" type="number" min="1" step="1" value="1" inputmode="numeric">
@@ -48,7 +54,7 @@
         <option value="sac25">sac de 25 kg</option><option value="sac50">sac de 50 kg</option>
         <option value="sac">sac (poids inconnu)</option>
         <option value="gobelet">gobelet</option><option value="sakombi">sakombi</option>
-        <option value="tas">tas</option><option value="unite">pièce</option><option value="service">service</option>
+        <option value="tas">tas</option><option value="unite" selected>pièce</option><option value="service">service</option>
       </select>
       <label for="place">Lieu</label>
       <input id="place" value="Kinshasa">
@@ -96,6 +102,7 @@
   <section id="tab-shops" hidden>
     <div class="card">
       <h2>Boutiques</h2>
+      <p class="muted">Contactez le vendeur par WhatsApp ou discutez directement dans l'app (plus sûr : aucun numéro n'est exigé).</p>
       <div id="shopsList"></div>
     </div>
   </section>
@@ -108,6 +115,7 @@
         <p class="muted" id="planInfo"></p>
         <button class="btn small" onclick="showMerchantBox('products')">Mes produits</button>
         <button class="btn small" onclick="showMerchantBox('orders')">Mes commandes</button>
+        <button class="btn small" onclick="showMerchantBox('messages')">Mes messages</button>
         <button class="btn small" onclick="showMerchantBox('sub')">Abonnement</button>
         <div id="merchantBox" style="margin-top:.8rem"></div>
       </div>
@@ -128,10 +136,11 @@
         <label for="r_nom">Nom</label><input id="r_nom">
         <label for="r_postnom">Postnom</label><input id="r_postnom">
         <label for="r_prenom">Prénom</label><input id="r_prenom">
-        <label for="r_tel">Téléphone</label><input id="r_tel" inputmode="tel">
+        <label for="r_tel">Téléphone</label><input id="r_tel" inputmode="tel" placeholder="ex. 0810000000">
+        <label for="r_wa">Numéro WhatsApp (si différent, sinon laissez vide)</label><input id="r_wa" inputmode="tel" placeholder="ex. 243810000000">
         <label for="r_shop">Nom de la boutique (facultatif)</label><input id="r_shop">
         <label for="r_type">Type de boutique</label>
-        <select id="r_type"><option>alimentation</option><option>hygiène et beauté</option><option>électronique</option><option>construction</option><option>énergie</option><option>transport</option><option>logement</option><option>santé</option><option>autres</option></select>
+        <select id="r_type"><option>alimentation</option><option>mode (vêtements, chaussures, sacs à main)</option><option>hygiène et beauté</option><option>électronique (TV, téléphones, accessoires)</option><option>construction</option><option>énergie</option><option>transport (moto, vélo, pièces)</option><option>logement (location, meubles)</option><option>santé</option><option>autres</option></select>
         <label for="r_addr">Adresse</label><input id="r_addr">
         <label for="r_pass">Mot de passe (6+ caractères)</label><input id="r_pass" type="password">
         <button class="btn" onclick="doRegister()">Créer mon compte</button>
@@ -149,6 +158,7 @@
       <input id="defPlace" onchange="localStorage.setItem('place', this.value)">
       <label>Effacer les données locales (historique, liste)</label>
       <button class="btn" onclick="localStorage.clear(); location.reload()">Effacer</button>
+      <div id="supportBox" style="margin-top:.8rem"></div>
     </div>
     <div class="card">
       <h2>Abonnements commerçants</h2>

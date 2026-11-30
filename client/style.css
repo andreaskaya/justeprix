@@ -1,4 +1,4 @@
-:root{--green:#0b3d2e;--green2:#11694e;--gold:#f5b942;--bg:#f6f7f4;--card:#fff;--ink:#1a1f1c;--muted:#6b746e;--danger:#b3372f}
+:root{--green:#0b3d2e;--green2:#11694e;--gold:#f5b942;--bg:#f6f7f4;--card:#fff;--ink:#1a1f1c;--muted:#6b746e;--danger:#b3372f;--wa:#25d366}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
 header{background:var(--green);color:#fff;padding:.7rem 1rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
@@ -12,8 +12,10 @@ main{padding:.9rem;max-width:640px;margin:0 auto;padding-bottom:4.5rem}
 .card h2{font-size:1rem;color:var(--green);margin-bottom:.6rem}
 label{display:block;font-size:.78rem;color:var(--muted);margin:.6rem 0 .2rem}
 input,select,textarea{width:100%;padding:.6rem .7rem;border:1px solid #d4d9d3;border-radius:8px;font-size:1rem;background:#fff}
+textarea{min-height:70px;resize:vertical}
 .btn{display:inline-block;width:100%;padding:.75rem;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:1rem;font-weight:700;cursor:pointer;margin-top:.8rem}
 .btn.gold{background:var(--gold);color:#222}
+.btn.wa{background:var(--wa);color:#fff}
 .btn.small{width:auto;padding:.4rem .8rem;font-size:.8rem;margin:0}
 .badge{display:inline-block;border-radius:20px;padding:.2rem .6rem;font-size:.72rem;font-weight:700}
 .badge.trouve{background:#e2f3e7;color:#116640}
@@ -34,6 +36,7 @@ ul.notes li{margin-bottom:.25rem}
 .ok{background:#e2f3e7;color:#116640;border-radius:8px;padding:.7rem;font-size:.9rem}
 .list-item{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #eceee9}
 .list-item:last-child{border-bottom:0}
+.list-item .actions{display:flex;gap:.3rem;flex-wrap:wrap}
 .total{font-size:1.1rem;font-weight:800;color:var(--green);margin-top:.6rem}
 .plan{border:2px solid #e3e6e0;border-radius:12px;padding:1rem;margin-bottom:.8rem}
 .plan.reco{border-color:var(--gold)}
@@ -43,3 +46,15 @@ ul.notes li{margin-bottom:.25rem}
 footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e3e6e0;padding:.5rem .9rem;font-size:.72rem;color:var(--muted);text-align:center}
 .muted{color:var(--muted);font-size:.82rem}
 @media(max-width:380px){.price-grid{grid-template-columns:1fr 1fr}.price-grid div:nth-child(3){grid-column:span 2}}
+
+/* ---------- Version site web (desktop) ---------- */
+@media(min-width:900px){
+  header h1{font-size:1.4rem}
+  nav.tabs{justify-content:center}
+  nav.tabs button{font-size:.95rem}
+  main{max-width:1020px;padding:1.4rem 1rem 5rem}
+  #tab-search{display:grid;grid-template-columns:380px 1fr;gap:1rem;align-items:start}
+  #tab-search>.card{margin-bottom:0;position:sticky;top:80px}
+  #tab-shops .card,#tab-merchant .card{max-width:760px;margin-left:auto;margin-right:auto}
+  footer{position:static}
+}
