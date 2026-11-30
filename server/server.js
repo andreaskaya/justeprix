@@ -74,7 +74,6 @@ function quotaOk(deviceId) {
 /* ---------- routes ---------- */
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
-/* Config publique (support WhatsApp de l'admin, si défini) */
 app.get('/api/config', (req, res) => res.json({ adminWhatsapp: ADMIN_WHATSAPP || null }));
 
 app.get('/api/rate', async (req, res) => {
@@ -84,7 +83,6 @@ app.get('/api/rate', async (req, res) => {
 
 app.get('/api/plans', (req, res) => res.json({ plans: PLANS, tax: TAX }));
 
-/* ---------- catégories (tous objets du quotidien, sauf voitures/maisons) ---------- */
 const CATEGORIES = [
   'alimentation', 'mode (vêtements, chaussures, sacs à main)', 'hygiène et beauté',
   'électronique (TV, téléphones, accessoires)', 'construction', 'énergie',
@@ -121,7 +119,6 @@ app.post('/api/search', async (req, res) => {
   }
 });
 
-/* ---------- contributions ---------- */
 app.post('/api/contribute', (req, res) => {
   const { article, unitCode = 'kg', location = 'Kinshasa', priceCdf, contributor, note } = req.body || {};
   if (!article || !priceCdf || priceCdf <= 0) return res.status(400).json({ error: 'Article et prix requis' });
@@ -156,7 +153,6 @@ app.post('/api/auth/login', async (req, res) => {
   res.json({ ok: true, token: sign({ role: 'merchant', merchantId: m.id }), merchant: { id: m.id, shopName: m.shopName, whatsapp: m.whatsapp } });
 });
 
-/* Vitrines publiques : uniquement les commerçants avec un plan incluant la vitrine. */
 app.get('/api/merchants', (req, res) => {
   const out = [];
   for (const m of store.__raw().merchants) {
@@ -165,7 +161,7 @@ app.get('/api/merchants', (req, res) => {
     if (!plan.vitrine) continue;
     out.push({
       id: m.id, shopName: m.shopName, shopType: m.shopType, address: m.address,
-      whatsapp: m.whatsapp, // pour le bouton « Contacter sur WhatsApp »
+      whatsapp: m.whatsapp,
       plan: plan.code, verified: !!plan.verified,
     });
   }
@@ -189,13 +185,18 @@ app.post('/api/products', (req, res) => {
   if (store.countProducts(m.id) >= plan.maxProducts) {
     return res.status(403).json({ error: 'Limite de produits atteinte pour le plan ' + plan.label + '. ' + (plan.maxProducts === 50 ? 'Passez en VIP pour un nombre illimité.' : '') });
   }
-  const { name, category = 'autres', unitCode = 'unite', priceCdf, note, location } = req.body || {};
+  const { name, category = 'autres', unitCode = 'unite', priceCdf, note, location, imageUrl } = req.body || {};
   if (!name || !priceCdf || priceCdf <= 0) return res.status(400).json({ error: 'Nom et prix requis' });
-  const p = store.createProduct({ merchantId: m.id, name, category, unitCode, priceCdf: parseFloat(priceCdf), note, location });
+  let img = String(imageUrl || '').trim();
+  if (img && !/^https:\/\//i.test(img)) {
+    return res.status(400).json({ error: 'L\u2019image doit être un lien https:// valide (photo du produit ou image publique du web).' });
+  }
+  if (img.length > 500) img = '';
+  const p = store.createProduct({ merchantId: m.id, name, category, unitCode, priceCdf: parseFloat(priceCdf), note, location, imageUrl: img });
   res.json({ ok: true, product: p });
 });
 
-/* ---------- commandes (clients sans inscription) ---------- */
+/* ---------- commandes ---------- */
 app.post('/api/orders', (req, res) => {
   const { productId, quantity = 1, client = {}, delivery = true } = req.body || {};
   const product = store.__raw().products.find(p => p.id === productId && p.active);
@@ -228,7 +229,7 @@ app.post('/api/orders/:id/sold', (req, res) => {
   res.json({ ok: true, order: r.order, salesTotalUsd: r.merchant.salesTotalUsd, feesTotalUsd: r.merchant.feesTotalUsd });
 });
 
-/* ---------- chat intégré (clients sans inscription, pour la sécurité) ---------- */
+/* ---------- chat intégré ---------- */
 app.post('/api/messages', (req, res) => {
   const { merchantId, productId, sender = {}, text } = req.body || {};
   if (!merchantId || !store.getMerchant(parseInt(merchantId, 10))) return res.status(404).json({ error: 'Boutique inconnue' });

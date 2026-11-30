@@ -28,7 +28,7 @@ function nextId(arr) { return arr.reduce((m, x) => Math.max(m, x.id || 0), 0) + 
 function createMerchant({ nom, postnom, prenom, telephone, whatsapp, shopType, shopName, address, passwordHash }) {
   const m = {
     id: nextId(db.merchants), nom, postnom, prenom, telephone,
-    whatsapp: whatsapp || telephone, // numéro WhatsApp du vendeur pour les clients
+    whatsapp: whatsapp || telephone,
     shopType, shopName: shopName || (prenom + ' ' + nom), address, passwordHash,
     createdAt: new Date().toISOString(),
     salesTotalUsd: 0, feesTotalUsd: 0,
@@ -61,10 +61,13 @@ function activeSubscription(merchantId) {
 }
 
 /* ---------- produits ---------- */
-function createProduct({ merchantId, name, category, unitCode, priceCdf, note, location }) {
+/* imageUrl : lien d'une photo du produit (photo du vendeur, image libre de droits
+ * ou image publique du produit sur le web). Optionnel. */
+function createProduct({ merchantId, name, category, unitCode, priceCdf, note, location, imageUrl }) {
   const p = {
     id: nextId(db.products), merchantId, name, category,
     unitCode, priceCdf, note: note || '', location: location || 'Kinshasa',
+    imageUrl: imageUrl || '',
     createdAt: new Date().toISOString(), active: true,
   };
   db.products.push(p); save(); return p;
