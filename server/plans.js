@@ -1,30 +1,36 @@
-/* JustePrix — plans d'abonnement commerçants et taxe plateforme.
- * Prix Premium et VIP fixés par Andreas : 7,5 USD et 20 USD.
- * Conversion CDF indicative au taux BCC (à actualiser via /api/rate). */
+/* JustePrix — plans d'abonnement commerçants.
+ * Basique : GRATUIT — 2 articles en boutique, 5 recherches/jour, sans recherche web.
+ * Plans payants : Économique, Premium, VIP — chacun avec ses fonctionnalités payantes.
+ * Prix fixés par Andreas : Économique 2,2 USD — Premium 7,5 USD — VIP 20 USD.
+ * Conversion CDF indicative au taux BCC (actualisée via /api/rate). */
 
 const PLANS = {
-  gratuit: {
-    code: 'gratuit', label: 'Gratuit', priceUsd: 0, priceCdf: 0,
-    sell: false, maxProducts: 0, vitrine: false, verified: false,
+  basique: {
+    code: 'basique', label: 'Basique (gratuit)', priceUsd: 0, priceCdf: 0,
+    sell: true, maxProducts: 2, vitrine: false, verified: false,
     priority: false, sms: false, stats: false,
-    searchPerDay: 10, listMax: 10, historyDays: 7,
+    webSearch: false, compare: false, fullHistory: false,
+    searchPerDay: 5, listMax: 10, historyDays: 7,
   },
   economique: {
     code: 'economique', label: 'Économique', priceUsd: 2.2, priceCdf: 5000,
-    sell: false, maxProducts: 0, vitrine: true, verified: false,
+    sell: true, maxProducts: 10, vitrine: true, verified: false,
     priority: false, sms: false, stats: false,
-    searchPerDay: Infinity, listMax: Infinity, historyDays: Infinity,
+    webSearch: true, compare: true, fullHistory: true,
+    searchPerDay: 30, listMax: Infinity, historyDays: Infinity,
   },
   premium: {
     code: 'premium', label: 'Premium', priceUsd: 7.5, priceCdf: 16957,
     sell: true, maxProducts: 50, vitrine: true, verified: true,
-    priority: false, sms: false, stats: false,
-    searchPerDay: Infinity, listMax: Infinity, historyDays: Infinity,
+    priority: false, sms: false, stats: true,
+    webSearch: true, compare: true, fullHistory: true,
+    searchPerDay: 100, listMax: Infinity, historyDays: Infinity,
   },
   vip: {
     code: 'vip', label: 'VIP', priceUsd: 20, priceCdf: 45219,
     sell: true, maxProducts: Infinity, vitrine: true, verified: true,
     priority: true, sms: true, stats: true,
+    webSearch: true, compare: true, fullHistory: true,
     searchPerDay: Infinity, listMax: Infinity, historyDays: Infinity,
   },
 };

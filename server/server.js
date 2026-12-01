@@ -22,6 +22,8 @@ const store = require('./store');
 const pricing = require('./pricing');
 const bcc = require('./bcc');
 const wfp = require('./wfp');
+const websearch = require('./websearch');
+const mobilemoney = require('./mobilemoney');
 const { PLANS, TAX } = require('./plans');
 
 const app = express();
@@ -33,6 +35,8 @@ const SECRET = process.env.SECRET || 'justeprix-dev-secret';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const ALLOW_AUTO_SUB = process.env.ALLOW_AUTO_SUB === '1';
 const ADMIN_WHATSAPP = (process.env.ADMIN_WHATSAPP || '').replace(/[^0-9]/g, '');
+const ADMIN_MOMO_NUMBER = process.env.ADMIN_MOMO_NUMBER || '';
+const MM_WEBHOOK_SECRET = process.env.MM_WEBHOOK_SECRET || '';
 
 /* ---------- sessions commerçants (token signé HMAC) ---------- */
 function sign(obj) {
@@ -54,34 +58,35 @@ function authMerchant(req) {
 }
 function activePlan(merchant) {
   const sub = store.activeSubscription(merchant.id);
-  return sub ? PLANS[sub.plan] : PLANS.gratuit;
+  return sub ? PLANS[sub.plan] : PLANS.basique;
 }
 
-/* ---------- cache 24 h + quota anonyme (plan gratuit) ---------- */
+/* ---------- cache 24 h + quotas par plan ---------- */
 const searchCache = new Map();
 const CACHE_MS = 24 * 60 * 60 * 1000;
 const quotas = new Map();
 
-function quotaOk(deviceId) {
+function quotaOk(id, limit) {
+  if (limit === Infinity) return { ok: true, left: null };
   const today = new Date().toISOString().slice(0, 10);
-  const q = quotas.get(deviceId);
-  if (!q || q.date !== today) { quotas.set(deviceId, { date: today, n: 1 }); return { ok: true, left: 9 }; }
-  if (q.n >= PLANS.gratuit.searchPerDay) return { ok: false, left: 0 };
+  const q = quotas.get(id);
+  if (!q || q.date !== today) { quotas.set(id, { date: today, n: 1 }); return { ok: true, left: limit - 1 }; }
+  if (q.n >= limit) return { ok: false, left: 0 };
   q.n++;
-  return { ok: true, left: PLANS.gratuit.searchPerDay - q.n };
+  return { ok: true, left: limit - q.n };
 }
 
 /* ---------- routes ---------- */
-app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString(), webSearch: websearch.enabled(), mobileMoney: mobilemoney.gatewayConfigured() }));
 
-app.get('/api/config', (req, res) => res.json({ adminWhatsapp: ADMIN_WHATSAPP || null }));
+app.get('/api/config', (req, res) => res.json({ adminWhatsapp: ADMIN_WHATSAPP || null, adminMomo: ADMIN_MOMO_NUMBER || null }));
 
 app.get('/api/rate', async (req, res) => {
   try { res.json(await bcc.getRate()); }
   catch (e) { res.status(503).json({ error: e.message }); }
 });
 
-app.get('/api/plans', (req, res) => res.json({ plans: PLANS, tax: TAX }));
+app.get('/api/plans', (req, res) => res.json({ plans: PLANS, tax: TAX, operators: mobilemoney.OPERATORS }));
 
 const CATEGORIES = [
   'alimentation', 'mode (vêtements, chaussures, sacs à main)', 'hygiène et beauté',
@@ -90,15 +95,26 @@ const CATEGORIES = [
 ];
 app.get('/api/categories', (req, res) => res.json({ categories: CATEGORIES }));
 
+/* ---------- recherche de prix ----------
+ * Ordre : commerçants + contributions + WFP (local, gratuit) ;
+ * puis, si le plan le permet, recherche web + extraction IA (payant). */
 app.post('/api/search', async (req, res) => {
   const { article, unitCode = 'kg', quantity = 1, location = 'Kinshasa', deviceId = 'anon' } = req.body || {};
   if (!article || !String(article).trim()) return res.status(400).json({ error: 'Article requis' });
   const qty = Math.max(1, parseFloat(quantity) || 1);
 
-  const q = quotaOk(deviceId);
-  if (!q.ok) return res.status(429).json({ error: 'Limite du plan gratuit atteinte (10 recherches/jour).', upgrade: true });
+  const merchant = authMerchant(req);
+  const plan = merchant ? activePlan(merchant) : PLANS.basique;
+  const quotaId = merchant ? 'm' + merchant.id : ('d:' + deviceId);
+  const q = quotaOk(quotaId, plan.searchPerDay);
+  if (!q.ok) {
+    return res.status(429).json({
+      error: 'Limite du plan ' + plan.label + ' atteinte (' + plan.searchPerDay + ' recherches/jour). Passez à un abonnement payant.',
+      upgrade: true, plan: plan.code,
+    });
+  }
 
-  const key = article.toLowerCase().trim() + '|' + unitCode + '|' + qty + '|' + location.toLowerCase();
+  const key = article.toLowerCase().trim() + '|' + unitCode + '|' + qty + '|' + location.toLowerCase() + '|' + (plan.webSearch ? 'w' : 'l');
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.ts < CACHE_MS) {
     return res.json({ ...cached.result, fromCache: true, searchesLeft: q.left });
@@ -111,7 +127,31 @@ app.post('/api/search', async (req, res) => {
       ...store.findContributions(article, unitCode, location),
       ...wfp.search(article, unitCode, location),
     ];
-    const result = pricing.buildResult({ article, unitCode, quantity: qty, location, offers, rate });
+    let result = pricing.buildResult({ article, unitCode, quantity: qty, location, offers, rate });
+    let web = 'off'; /* off | unavailable | used | no_result | error */
+
+    /* Recherche web + IA si aucune donnée locale et si le plan la permet. */
+    if (result.status !== 'trouve' && plan.webSearch) {
+      if (websearch.enabled()) {
+        try {
+          const webOffers = await websearch.searchWeb({ article, unitCode, quantity: qty, location, rate });
+          web = webOffers.length ? 'used' : 'no_result';
+          if (webOffers.length) {
+            const all = [...offers, ...webOffers];
+            result = pricing.buildResult({ article, unitCode, quantity: qty, location, offers: all, rate });
+            result.notes.push('Recherche web + extraction IA utilisée (résultats en ligne datés du jour de consultation).');
+          }
+        } catch (e) {
+          web = 'error';
+          result.notes.push('Recherche web indisponible : ' + e.message);
+        }
+      } else {
+        web = 'unavailable';
+        result.notes.push('Recherche web non configurée (SERPER_API_KEY / clé IA manquantes). Seules les sources locales sont utilisées.');
+      }
+    }
+
+    result.web = web;
     searchCache.set(key, { ts: Date.now(), result });
     res.json({ ...result, searchesLeft: q.left });
   } catch (e) {
@@ -157,7 +197,7 @@ app.get('/api/merchants', (req, res) => {
   const out = [];
   for (const m of store.__raw().merchants) {
     const sub = store.activeSubscription(m.id);
-    const plan = sub ? PLANS[sub.plan] : PLANS.gratuit;
+    const plan = sub ? PLANS[sub.plan] : PLANS.basique;
     if (!plan.vitrine) continue;
     out.push({
       id: m.id, shopName: m.shopName, shopType: m.shopType, address: m.address,
@@ -180,10 +220,14 @@ app.post('/api/products', (req, res) => {
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
   const plan = activePlan(m);
   if (!plan.sell) {
-    return res.status(403).json({ error: 'Pour vendre, un abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois) est requis.', upgrade: true });
+    return res.status(403).json({ error: 'Un abonnement payant est requis pour vendre.', upgrade: true });
   }
   if (store.countProducts(m.id) >= plan.maxProducts) {
-    return res.status(403).json({ error: 'Limite de produits atteinte pour le plan ' + plan.label + '. ' + (plan.maxProducts === 50 ? 'Passez en VIP pour un nombre illimité.' : '') });
+    return res.status(403).json({
+      error: 'Limite du plan ' + plan.label + ' atteinte (' + plan.maxProducts + ' article(s)). ' +
+        (plan.code === 'basique' ? 'Le plan Basique (gratuit) permet 2 articles. Passez en Économique, Premium ou VIP pour en publier davantage.' : 'Passez à un plan supérieur pour publier davantage d\u2019articles.'),
+      upgrade: true,
+    });
   }
   const { name, category = 'autres', unitCode = 'unite', priceCdf, note, location, imageUrl } = req.body || {};
   if (!name || !priceCdf || priceCdf <= 0) return res.status(400).json({ error: 'Nom et prix requis' });
@@ -196,7 +240,7 @@ app.post('/api/products', (req, res) => {
   res.json({ ok: true, product: p });
 });
 
-/* ---------- commandes ---------- */
+/* ---------- commandes (clients sans inscription) ---------- */
 app.post('/api/orders', (req, res) => {
   const { productId, quantity = 1, client = {}, delivery = true } = req.body || {};
   const product = store.__raw().products.find(p => p.id === productId && p.active);
@@ -245,23 +289,81 @@ app.get('/api/my/messages', (req, res) => {
   res.json({ messages: store.messagesByMerchant(m.id) });
 });
 
-/* ---------- abonnements ---------- */
+/* ---------- abonnements — paiement Mobile Money ----------
+ * Plan Basique : gratuit (2 articles, 5 recherches/jour, sans recherche web).
+ * Plans payants : Économique (2,2 USD), Premium (7,5 USD), VIP (20 USD). */
+
+/* Étape 1 : initier le paiement. */
+app.post('/api/payment/init', async (req, res) => {
+  const m = authMerchant(req);
+  if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
+  const { plan, phone } = req.body || {};
+  const P = PLANS[plan];
+  if (!P || P.priceUsd <= 0) return res.status(400).json({ error: 'Plan invalide (economique, premium ou vip)' });
+  const rate = await bcc.getRate();
+  const amountCdf = Math.round(P.priceUsd * rate.value);
+
+  if (mobilemoney.gatewayConfigured()) {
+    const reference = 'JP-' + m.id + '-' + Date.now();
+    try {
+      const pay = await mobilemoney.initPayment({
+        reference, amountCdf,
+        phone: cleanPhone(phone) || m.telephone,
+        description: 'JustePrix — abonnement ' + P.label + ' (1 mois)',
+      });
+      const s = store.addSubscription({ merchantId: m.id, plan, transactionCode: 'GW-' + pay.paymentId });
+      return res.json({ ok: true, mode: 'gateway', checkoutUrl: pay.checkoutUrl, amountCdf, amountUsd: P.priceUsd, reference, subscriptionId: s.id, subscription: s });
+    } catch (e) {
+      if (!ADMIN_MOMO_NUMBER) return res.status(502).json({ error: 'Passerelle Mobile Money indisponible (' + e.message + '). Paiement manuel non configuré non plus.' });
+      /* repli manuel si la passerelle échoue */
+    }
+  }
+
+  if (!ADMIN_MOMO_NUMBER) return res.status(501).json({ error: 'Paiement Mobile Money non configuré. Définissez MM_GATEWAY_* (agrégateur) ou ADMIN_MOMO_NUMBER (paiement manuel).' });
+  res.json({
+    ok: true, mode: 'manual', plan: P.code, amountUsd: P.priceUsd, amountCdf,
+    number: ADMIN_MOMO_NUMBER, operators: mobilemoney.OPERATORS,
+    rate: { value: rate.value, date: rate.date, source: rate.source },
+    message: 'Payez ' + P.priceUsd + ' USD (soit ' + amountCdf + ' CDF) par Mobile Money au numéro ci-dessus, puis saisissez le code de la transaction dans « Activer mon abonnement ».',
+  });
+});
+
+/* Étape 2 (mode manuel) : enregistrement du code de transaction. */
 app.post('/api/subscription', (req, res) => {
   const m = authMerchant(req);
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
   const { plan, transactionCode } = req.body || {};
-  if (!PLANS[plan] || plan === 'gratuit') return res.status(400).json({ error: 'Plan invalide (economique, premium ou vip)' });
-  if (!transactionCode) return res.status(400).json({ error: 'Code de transaction Mobile Money requis (M-Pesa, Orange Money, Airtel Money ou Wave)' });
-  const s = store.addSubscription({ merchantId: m.id, plan, transactionCode });
+  if (!PLANS[plan] || plan === 'basique') return res.status(400).json({ error: 'Plan invalide (economique, premium ou vip)' });
+  if (!transactionCode || String(transactionCode).trim().length < 4) return res.status(400).json({ error: 'Code de transaction Mobile Money requis (M-Pesa, Orange Money, Airtel Money ou Afrimoney)' });
+  const s = store.addSubscription({ merchantId: m.id, plan, transactionCode: String(transactionCode).trim() });
   if (ALLOW_AUTO_SUB) { store.activateSubscription(s.id); return res.json({ ok: true, subscription: s, autoActivated: true }); }
   res.json({ ok: true, subscription: s, message: 'Paiement enregistré. Activation après vérification du code de transaction.' });
+});
+
+/* Webhook agrégateur (mode passerelle) : active l'abonnement après paiement réussi. */
+app.post('/api/payment/webhook', (req, res) => {
+  if (MM_WEBHOOK_SECRET && req.headers['x-webhook-secret'] !== MM_WEBHOOK_SECRET) {
+    return res.status(403).json({ error: 'Secret webhook invalide' });
+  }
+  const body = req.body || {};
+  const reference = body.reference || body.transaction_id || body.payment_id || (body.data && (body.data.reference || body.data.payment_id));
+  const status = String(body.status || (body.data && body.data.status) || '').toLowerCase();
+  if (!reference) return res.status(400).json({ error: 'Référence manquante' });
+  const code = 'GW-' + String(reference);
+  const sub = store.__raw().subscriptions.find(s => s.transactionCode === code);
+  if (!sub) return res.status(404).json({ error: 'Abonnement inconnu' });
+  if (['success', 'succeeded', 'completed', 'accepted', 'accepte', 'paye', 'paid'].includes(status)) {
+    store.activateSubscription(sub.id);
+    return res.json({ ok: true, activated: true });
+  }
+  res.json({ ok: true, activated: false, status });
 });
 
 app.get('/api/my/subscription', (req, res) => {
   const m = authMerchant(req);
   if (!m) return res.status(401).json({ error: 'Connexion commerçant requise' });
   const sub = store.activeSubscription(m.id);
-  res.json({ subscription: sub, plan: sub ? PLANS[sub.plan] : PLANS.gratuit });
+  res.json({ subscription: sub, plan: sub ? PLANS[sub.plan] : PLANS.basique });
 });
 
 app.post('/api/admin/subscriptions/:id/activate', (req, res) => {

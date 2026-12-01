@@ -1,11 +1,12 @@
 {
   "name": "justeprix-server",
-  "version": "1.0.0",
-  "description": "JustePrix - API des prix en RDC (PAM/WFP HDX, BCC, commerçants, contributions)",
+  "version": "1.1.0",
+  "description": "JustePrix - API des prix en RDC (PAM/WFP HDX, BCC, commerçants, contributions, recherche web + IA, abonnements Mobile Money)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "fetch:wfp": "node scripts/fetch-wfp.js"
+    "fetch:wfp": "node scripts/fetch-wfp.js",
+    "seed:exemple": "node scripts/seed-example.js"
   },
   "engines": { "node": ">=18" },
   "dependencies": {
