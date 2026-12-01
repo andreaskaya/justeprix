@@ -1,7 +1,7 @@
 /* JustePrix — Service Worker : cache hors-ligne des dernières recherches.
  * Stratégie : network-first pour /api/search (fallback cache), cache-first pour l'app. */
 
-const CACHE = 'justeprix-v1';
+const CACHE = 'justeprix-v2';
 const APP_ASSETS = [
   '/', '/index.html', '/app.js', '/style.css', '/manifest.json',
   '/i18n.js', '/offline.html',
