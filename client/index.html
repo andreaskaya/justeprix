@@ -41,7 +41,7 @@
   <section id="tab-search">
     <div class="hero">
       <h2 class="hero-title">Quel est le juste prix&nbsp;?</h2>
-      <p class="hero-sub">Aliments, vêtements, chaussures, télévisions, sacs à main… tous les objets du quotidien à Kinshasa et partout en RDC. <b>Aucun prix inventé.</b></p>
+      <p class="hero-sub">Aliments, produits et services du quotidien à Kinshasa et partout en RDC. <b>Aucun prix inventé</b> — chaque prix indique sa source et sa date. Clients : aucune connexion requise pour acheter.</p>
     </div>
 
     <div class="card search-card">
@@ -49,20 +49,20 @@
         <button class="chip" onclick="fillArticle('riz')">🌾 Riz</button>
         <button class="chip" onclick="fillArticle('farine de maïs')">🌽 Farine</button>
         <button class="chip" onclick="fillArticle('huile végétale')">🛢️ Huile</button>
-        <button class="chip" onclick="fillArticle('télévision')">📺 Télévision</button>
-        <button class="chip" onclick="fillArticle('téléphone')">📱 Téléphone</button>
-        <button class="chip" onclick="fillArticle('sac à main')">👜 Sac à main</button>
-        <button class="chip" onclick="fillArticle('chaussures')">👟 Chaussures</button>
-        <button class="chip" onclick="fillArticle('chemise')">👕 Chemise</button>
-        <button class="chip" onclick="fillArticle('savon')">🧼 Savon</button>
+        <button class="chip" onclick="fillArticle('sucre')">🍬 Sucre</button>
         <button class="chip" onclick="fillArticle('makala')">🔥 Makala</button>
+        <button class="chip" onclick="fillArticle('savon')">🧼 Savon</button>
+        <button class="chip" onclick="fillArticle('téléphone')">📱 Téléphone</button>
+        <button class="chip" onclick="fillArticle('essence')">⛽ Essence</button>
+        <button class="chip" onclick="fillArticle('ciment')">🧱 Ciment</button>
+        <button class="chip" onclick="fillArticle('sac à main')">👜 Sac à main</button>
       </div>
       <label for="q">Article</label>
       <input id="q" list="suggestions" placeholder="ex. riz, télévision, sac à main…">
       <datalist id="suggestions">
         <option value="riz"><option value="farine de maïs"><option value="huile végétale">
         <option value="makala"><option value="ciment"><option value="sucre">
-        <option value="haricot"><option value="pétrole"><option value="pain">
+        <option value="haricots"><option value="essence"><option value="pain">
         <option value="télévision"><option value="téléphone"><option value="écouteurs">
         <option value="sac à main"><option value="chaussures"><option value="sandales">
         <option value="chemise"><option value="pagne"><option value="pantalon">
@@ -132,8 +132,8 @@
   <!-- BOUTIQUES -->
   <section id="tab-shops" hidden>
     <div class="card">
-      <h2>Boutiques vérifiées</h2>
-      <p class="muted">Contactez le vendeur par WhatsApp ou discutez directement dans l'app (plus sûr : aucun numéro n'est exigé).</p>
+      <h2>Boutiques publiques</h2>
+      <p class="muted">Clients : aucune connexion requise — commandez ou discutez directement avec le vendeur. Les boutiques des commerçants avec plan Économique, Premium ou VIP apparaissent ici.</p>
       <div id="shopsList" class="shop-grid"></div>
     </div>
   </section>
@@ -159,13 +159,14 @@
     <div id="merchantLogin">
       <div class="card">
         <h2>Connexion commerçant</h2>
+        <p class="muted">Connexion obligatoire pour vendre. Plan Basique gratuit : 2 articles, 5 recherches/jour.</p>
         <label for="l_tel">Téléphone</label><input id="l_tel" inputmode="tel">
         <label for="l_pass">Mot de passe</label><input id="l_pass" type="password">
         <button class="btn btn-primary" onclick="doLogin()">Se connecter</button>
       </div>
       <div class="card">
         <h2>Inscription commerçant</h2>
-        <p class="muted">Inscription gratuite. Pour vendre : abonnement Premium (7,5 USD/mois) ou VIP (20 USD/mois).</p>
+        <p class="muted">Gratuit (plan Basique : 2 articles, 5 recherches/jour). Pour plus : plans payants Économique (2,2 USD), Premium (7,5 USD) et VIP (20 USD) — payables uniquement par Mobile Money.</p>
         <div class="row-2">
           <div><label for="r_nom">Nom</label><input id="r_nom"></div>
           <div><label for="r_postnom">Postnom</label><input id="r_postnom"></div>
@@ -200,13 +201,13 @@
     <div class="card">
       <h2>Abonnements commerçants</h2>
       <div id="plansBox" class="plans-grid"></div>
-      <p class="muted">Taxe plateforme : après 15 USD de ventes cumulées par vendeur, 2 % par vente, plafonnés à 2 USD.</p>
+      <p class="muted">Paiement par Mobile Money uniquement (M-Pesa, Orange Money, Airtel Money, Afrimoney). Taxe plateforme : après 15 USD de ventes cumulées par vendeur, 2 % par vente, plafonnés à 2 USD.</p>
     </div>
   </section>
 
 </main>
 
-<footer>JustePrix n'invente jamais de prix. « Prix trouvé » ≠ « Estimation ». Sources datées et cliquables.</footer>
+<footer>JustePrix n'invente jamais de prix. « Prix trouvé » ≠ « Estimation ». Sources datées et cliquables. Mention « Ancien » au-delà de 30 jours.</footer>
 
 <script src="/i18n.js"></script>
 <script src="/app.js"></script>
