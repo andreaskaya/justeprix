@@ -144,7 +144,7 @@ textarea { min-height: 74px; resize: vertical; }
   padding: .38rem .75rem; font-size: .78rem; font-weight: 600;
   cursor: pointer; transition: all .2s;
 }
-.chip:hover { background: var(--green-700); color: #fff; border-color: var(--green-700); }
+.chip:hover { background: var(--green-701, var(--green-700)); color: #fff; border-color: var(--green-700); }
 
 /* ---------- badges ---------- */
 .badge { display: inline-block; border-radius: 999px; padding: .22rem .65rem; font-size: .7rem; font-weight: 800; letter-spacing: .2px; }
@@ -153,7 +153,10 @@ textarea { min-height: 74px; resize: vertical; }
 .badge.pas_de_donnee { background: #f9dfdc; color: var(--danger); }
 .badge.commercant { background: #dde8fa; color: #1d4f9c; }
 .badge.utilisateur { background: #eee2fa; color: #6b3fa0; }
+.badge.web { background: #d8f0f5; color: #0b5a6e; }
+.badge.wfp { background: #e3e9f8; color: #2b3f8f; }
 .badge.stale { background: #fce9d2; color: #9a5b00; }
+.badge.example { background: #f3e8ff; color: #6d28d9; }
 
 /* ---------- résultat ---------- */
 .result-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
